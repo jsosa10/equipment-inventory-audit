@@ -1,0 +1,66 @@
+{
+  "as_of": "2026-11-30",
+  "category": [
+    "Compute",
+    "Camera",
+    "Sensor",
+    "Networking",
+    "Power",
+    "Test equipment",
+    "Tools",
+    "Display",
+    "Audio",
+    "Other"
+  ],
+  "status": [
+    "In service",
+    "In storage",
+    "Testing",
+    "Needs repair",
+    "Out for repair",
+    "In transit",
+    "Missing",
+    "Returned to vendor",
+    "Retired",
+    "Unverified"
+  ],
+  "site": [
+    "Main lab",
+    "Annex",
+    "Offsite storage",
+    "Vendor"
+  ],
+  "location": {
+    "Main lab": [
+      "Bay 1",
+      "Bay 2",
+      "Bay 3",
+      "Bay 4",
+      "Bay 5",
+      "Bay 6",
+      "Bay 7",
+      "Bay 8",
+      "Work benches",
+      "Server room"
+    ],
+    "Annex": [
+      "Studio A",
+      "Studio B",
+      "Annex storage"
+    ],
+    "Offsite storage": [
+      "Unit 1",
+      "Unit 2"
+    ],
+    "Vendor": [
+      "Vendor"
+    ]
+  },
+  "owner": [
+    "Lab operations",
+    "Field team",
+    "IT",
+    "Facilities",
+    "Research"
+  ]
+}
