@@ -7,7 +7,7 @@ list, and a script that proves the spreadsheet and the code agree.
 Everything here runs on sample data. Every item, brand, serial number and
 date is invented, and no real equipment or organization appears.
 
-![Dashboard tab of the sample workbook, with six counts and three tables that reconcile to the master list](docs/dashboard.png)
+![Dashboard tab of the sample workbook: six headline counts, tables by status, site and category that reconcile to the master list, flags by rule, and two charts that read from those tables](docs/dashboard.png)
 
 ## What it does
 
@@ -19,7 +19,8 @@ date is invented, and no real equipment or organization appears.
    records that need attention, plus the counts behind the dashboard.
 3. `build_workbook.py` builds the tracker as an Excel workbook. The same
    rules are written as formulas, so the workbook keeps working as rows are
-   added or fixed. It opens in Excel, Google Sheets and LibreOffice.
+   added or fixed. The dashboard counts flags by rule and draws two charts
+   from its own tables. It opens in Excel, Google Sheets and LibreOffice.
 4. `check_workbook.py` recalculates the workbook, reads the results back and
    fails if any count or flag differs from the pandas audit.
 

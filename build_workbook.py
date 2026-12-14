@@ -4,7 +4,8 @@ The workbook is driven by formulas, so it keeps working as rows are added
 or fixed. It opens in Excel, Google Sheets and LibreOffice.
 
 Tabs:
-  Dashboard     live counts by status, site and category
+  Dashboard     live counts by status, site and category, flags by rule,
+                and two charts that read from those tables
   Inventory     the master list, one row per asset (the only tab people edit)
   Needs Review  records that break a rule, listed automatically
   Lists         the approved values behind every dropdown
@@ -18,6 +19,9 @@ from datetime import date
 from pathlib import Path
 
 from openpyxl import Workbook
+from openpyxl.chart import BarChart, Reference
+from openpyxl.chart.label import DataLabelList
+from openpyxl.formatting.rule import DataBarRule
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
@@ -27,6 +31,12 @@ LAST = 2000                       # formulas cover Inventory rows 2 to 2000
 REVIEW_ROWS = 80                  # rows shown on the Needs Review tab
 
 INK, ACCENT, MIST, LINE, MUTED = "0F1B2D", "0B7A53", "F2F5F4", "DCE3E8", "55637A"
+PAPER, SOFT = "FFFFFF", "C9D3DE"   # text on the dark title band
+
+# The seven review rules, in the words the Inventory tab writes into the
+# "Review flags" column.
+RULES = ["No serial", "No location", "Duplicate serial", "Status unverified",
+         "No site", "Missing", "Not on lists"]
 FONT = "Arial"
 
 # Inventory columns
@@ -152,6 +162,7 @@ def table(ws, top, left, title, names, items_formula, units_formula, total_label
             ws.cell(row=r, column=c0 + i).border = Border(bottom=thin())
     last = first + len(names) - 1
     total = last + 1
+    bars(ws, f"{get_column_letter(c0 + 1)}{first}:{get_column_letter(c0 + 1)}{last}")
     ws.cell(row=total, column=c0, value=total_label).font = font(bold=True)
     for i in (1, 2):
         col = get_column_letter(c0 + i)
@@ -159,23 +170,66 @@ def table(ws, top, left, title, names, items_formula, units_formula, total_label
     return total
 
 
+def bars(ws, cells):
+    """Draw a bar inside each cell, scaled to the largest value in the range."""
+    ws.conditional_formatting.add(cells, DataBarRule(
+        start_type="num", start_value=0, end_type="max", color="9FD8C0", showValue=True))
+
+
+def bar_chart(ws, anchor, title, labels, values, width=15.5, height=7.6):
+    """A horizontal bar chart that reads straight from a dashboard table."""
+    chart = BarChart()
+    chart.type, chart.style = "bar", 10
+    chart.title = title
+    chart.legend = None
+    chart.gapWidth = 60
+    chart.y_axis.delete = True
+    chart.y_axis.majorGridlines = None
+    chart.x_axis.delete = False
+    chart.x_axis.scaling.orientation = "maxMin"   # first row of the table on top
+    chart.add_data(values, titles_from_data=False)
+    chart.set_categories(labels)
+    chart.series[0].graphicalProperties.solidFill = ACCENT
+    chart.series[0].graphicalProperties.line.solidFill = ACCENT
+    chart.dataLabels = DataLabelList()
+    chart.dataLabels.showVal = True
+    chart.dataLabels.showSerName = chart.dataLabels.showCatName = False
+    chart.dataLabels.showLegendKey = False
+    chart.width, chart.height = width, height
+    ws.add_chart(chart, anchor)
+
+
 def build_dashboard(wb, lists, as_of):
     ws = wb.create_sheet("Dashboard", 0)
     ws.sheet_view.showGridLines = False
     ws.column_dimensions["A"].width = 2
-    for col, w in zip("BCDEFGHIJKLMN", [21, 9, 9, 3, 21, 9, 9, 9, 3, 21, 9, 9, 2]):
+    for col, w in zip("BCDEFGHIJKLMN", [21, 9, 9, 3, 21, 9, 9, 9, 3, 21, 9, 9, 3]):
         ws.column_dimensions[col].width = w
+    for col in "OPQRSTUV":
+        ws.column_dimensions[col].width = 9.5
+    ws.column_dimensions["W"].width = 2
+
+    # A dark title band across the full width of the dashboard.
+    for row in (1, 2, 3):
+        for col in range(1, 24):
+            ws.cell(row=row, column=col).fill = fill(INK)
+    ws.row_dimensions[1].height = 10
+    ws.row_dimensions[2].height = 30
+    ws.row_dimensions[3].height = 22
 
     ws["B2"] = "Equipment inventory"
-    ws["B2"].font = font(18, bold=True)
+    ws["B2"].font = font(20, bold=True, color=PAPER)
+    ws["B2"].alignment = Alignment(vertical="center")
     ws["B3"] = "Live summary of the Inventory tab. Sample data: every record is invented."
-    ws["B3"].font = font(10, color=MUTED)
+    ws["B3"].font = font(10, color=SOFT)
+    ws["B3"].alignment = Alignment(vertical="top")
     ws["K2"] = "As of"
-    ws["K2"].font = font(9, color=MUTED)
+    ws["K2"].font = font(9, color=SOFT)
+    ws["K2"].alignment = Alignment(horizontal="right", vertical="center")
     ws["L2"] = as_of
     ws["L2"].number_format = "mmm d, yyyy"
-    ws["L2"].font = font(10, bold=True)
-    ws["L2"].alignment = Alignment(horizontal="left")
+    ws["L2"].font = font(11, bold=True, color=PAPER)
+    ws["L2"].alignment = Alignment(horizontal="left", vertical="center")
     ws.merge_cells("L2:M2")
 
     a, g, h, i, m = (rng(c) for c in "AGHIM")
@@ -199,9 +253,12 @@ def build_dashboard(wb, lists, as_of):
         for row in (5, 6):
             for col in range(ws[f"{start}1"].column, ws[f"{end}1"].column + 1):
                 ws.cell(row=row, column=col).fill = fill(MIST)
+        # An accent rule along the top of each tile.
+        for col in range(ws[f"{start}1"].column, ws[f"{end}1"].column + 1):
+            ws.cell(row=5, column=col).border = Border(top=Side(style="medium", color=ACCENT))
     ws.row_dimensions[5].height = 18
     ws.row_dimensions[6].height = 36
-    ws.row_dimensions[4].height = 8
+    ws.row_dimensions[4].height = 12
     ws.row_dimensions[7].height = 10
 
     def counters(col):
@@ -235,7 +292,7 @@ def build_dashboard(wb, lists, as_of):
 
     status_total = place(8, 2, "By status", lists["status"], "H")
     site_total = place(8, 6, "By site", lists["site"], "I")
-    place(8, 11, "By category", lists["category"], "B")
+    category_total = place(8, 11, "By category", lists["category"], "B")
 
     # Verification coverage by site
     top = site_total + 2
@@ -253,6 +310,35 @@ def build_dashboard(wb, lists, as_of):
         share.font, share.number_format = font(bold=True), "0%"
         for c in range(6, 10):
             ws.cell(row=r, column=c).border = Border(bottom=thin())
+    verified_first, verified_last = top + 2, top + 1 + len(lists["site"])
+    bars(ws, f"I{verified_first}:I{verified_last}")
+
+    # Records flagged by each rule, counted from the flags the Inventory tab writes.
+    flags_top = category_total + 2
+    ws.cell(row=flags_top, column=11, value="Flagged, by rule").font = font(11, bold=True)
+    for k, head in enumerate(("", "Records")):
+        cell = ws.cell(row=flags_top + 1, column=11 + k, value=head)
+        cell.font, cell.fill = font(9, bold=True, color=MUTED), fill(MIST)
+        cell.alignment = Alignment(horizontal="left" if k == 0 else "right")
+    ws.cell(row=flags_top + 1, column=13).fill = fill(MIST)
+    flags_first = flags_top + 2
+    for k, rule in enumerate(RULES):
+        r = flags_first + k
+        ws.cell(row=r, column=11, value=rule).font = font()
+        ws.cell(row=r, column=12, value=f'=COUNTIF({rng("P")},"*"&$K{r}&"*")').font = font()
+        for c in (11, 12, 13):
+            ws.cell(row=r, column=c).border = Border(bottom=thin())
+    flags_last = flags_first + len(RULES) - 1
+    bars(ws, f"L{flags_first}:L{flags_last}")
+
+    # Two charts on the right. Both read from the tables, so they move with the data.
+    bar_chart(ws, "O5", "Records flagged, by rule",
+              Reference(ws, min_col=11, min_row=flags_first, max_row=flags_last),
+              Reference(ws, min_col=12, min_row=flags_first, max_row=flags_last))
+    bar_chart(ws, "O20", "Line items by status",
+              Reference(ws, min_col=2, min_row=10, max_row=9 + len(lists["status"])),
+              Reference(ws, min_col=3, min_row=10, max_row=9 + len(lists["status"])),
+              height=8.6)
 
     check = status_total + 2
     ws.cell(row=check, column=2, value=(
@@ -265,7 +351,7 @@ def build_dashboard(wb, lists, as_of):
     ws.page_setup.fitToWidth = 1
     ws.page_setup.fitToHeight = 1
     ws.sheet_properties.pageSetUpPr.fitToPage = True
-    ws.print_area = f"A1:N{check + 2}"
+    ws.print_area = f"A1:W{max(check + 2, flags_last + 4, 37)}"
 
 
 def build_review(wb):
